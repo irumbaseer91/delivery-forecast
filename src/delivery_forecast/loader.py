@@ -61,3 +61,8 @@ def weekly_throughput(df, start, end):
 
     week_starts = [start + pd.Timedelta(weeks=i) for i in range(n_weeks)]
     return pd.Series(counts.sort_index().to_numpy(), index=week_starts, name="delivered")
+
+
+def list_projects(data_dir):
+    """Names of the project CSV files in a folder, sorted (without .csv)."""
+    return sorted(p.stem for p in Path(data_dir).glob("*.csv"))

@@ -117,3 +117,13 @@ def forecast_project(
         df, start_ts - pd.Timedelta(weeks=history_weeks), start_ts
     )
     return forecast(weekly, n_tasks, start_ts, n_simulations, seed)
+
+
+def cumulative_probability(result):
+    """Chance of being finished by each week-end date, for charting."""
+    weeks = result.simulated_weeks
+    finite = np.sort(weeks[np.isfinite(weeks)])
+    steps = np.arange(1, int(finite.max()) + 1)
+    shares = np.searchsorted(finite, steps, side="right") / len(weeks)
+    dates = [result.start + pd.Timedelta(weeks=int(w)) for w in steps]
+    return pd.Series(shares, index=pd.DatetimeIndex(dates), name="chance_done")
