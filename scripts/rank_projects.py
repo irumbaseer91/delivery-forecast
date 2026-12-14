@@ -1,5 +1,6 @@
 import sys
 from pathlib import Path
+
 import pandas as pd
 
 folder = Path(sys.argv[1])
@@ -22,7 +23,7 @@ for f in folder.glob("*.csv"):
             "span_months": span,
             "steadiness": round(active / span, 2),
         })
-    except Exception as e:
+    except (KeyError, ValueError, pd.errors.ParserError) as e:
         print("Skipped", f.name, e)
 
 out = pd.DataFrame(rows).sort_values("active_months", ascending=False)
