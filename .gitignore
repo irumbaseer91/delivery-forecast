@@ -1,3 +1,6 @@
 .venv/
 __pycache__/
-*.zip*.egg-info/
+*.zip
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
