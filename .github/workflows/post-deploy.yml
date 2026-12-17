@@ -17,7 +17,7 @@ jobs:
     steps:
       - name: Wait for the live app to answer its health check
         run: |
-          url="https://YOUR-SERVICE.onrender.com"
+          url="https://delivery-forecast.onrender.com"
           for i in $(seq 1 40); do
             code=$(curl -s -o /dev/null -w "%{http_code}" "$url/_stcore/health" || true)
             echo "attempt $i: HTTP $code"
