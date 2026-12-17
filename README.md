@@ -1,5 +1,7 @@
 # Delivery Forecast
 
+[![CI](https://github.com/irumbaseer91/delivery-forecast/actions/workflows/ci.yml/badge.svg)](https://github.com/irumbaseer91/delivery-forecast/actions/workflows/ci.yml)
+
 A small web app that forecasts **when a team will finish a given number of tasks**, based on the team's real historical delivery pace. It uses public Jira data from Red Hat open-source projects, and includes a **backtest** that checks how accurate its forecasts were on past data.
 
 > **Status:** forecasting code, web app, tests and backtest are done. The CI/CD pipeline and deployment are in progress.
@@ -81,7 +83,7 @@ Full citation and licence details are in data/README.md. This repository include
 
 ## Tech stack
 
-Python 3.11, pandas, NumPy, Streamlit, pytest, ruff. Docker and GitHub Actions are being added.
+Python 3.11, pandas, NumPy, Streamlit, pytest, ruff. Docker and GitHub Actions.
 
 ## Project structure
 
@@ -125,9 +127,21 @@ python scripts\run_forecast.py ISPN 2015-01-01 100
 python scripts\run_backtest.py    # reproduce the validation
 ```
 
-## CI/CD (in progress)
+## CI/CD
 
-Planned for every push: lint and tests, dependency vulnerability scan, Docker image build with a smoke test, automated deployment, and a post-deployment check. This section will be updated with the real pipeline and a status badge once it works.
+A GitHub Actions workflow (`.github/workflows/ci.yml`) runs on every push to `main` and on every pull request:
+
+| Job | What it does |
+|---|---|
+| **test** | Installs the project, runs `ruff` (lint) and `pytest` |
+| **security** | Runs `pip-audit` against `requirements.txt` to find dependencies with known vulnerabilities |
+| **docker** | Builds the Docker image, starts the container and checks that the app answers its health check (runs only if the first two pass) |
+
+The workflow has read-only repository permissions. The container runs as a non-root user.
+
+The container smoke test only checks that the app starts and responds. The forecast logic itself is covered by the pytest suite.
+
+Still to come: automated deployment and a post-deployment check.
 
 ## Roadmap
 
@@ -136,7 +150,7 @@ Planned for every push: lint and tests, dependency vulnerability scan, Docker im
 - [x] Forecasting module with history guard, with tests
 - [x] Streamlit web app
 - [x] Backtest against historical outcomes
-- [ ] CI/CD pipeline (tests, security scan, Docker)
+- [x] CI/CD pipeline (tests, security scan, Docker)
 - [ ] Deployment and post-deployment check
 - [ ] Improve the web interface
 - [ ] Investigate the over-confidence of the 85% date (for example other history windows)
