@@ -1,24 +1,54 @@
 # Delivery Forecast
 
-A small web app that forecasts **when a team will finish a given number of tasks**, based on the team's real historical delivery pace. It uses public Jira data from Red Hat open-source projects.
+A small web app that forecasts **when a team will finish a given number of tasks**, based on the team's real historical delivery pace. It uses public Jira data from Red Hat open-source projects, and includes a **backtest** that checks how accurate its forecasts were on past data.
 
-> **Status: in development.** Data exploration is done. The forecasting code, web app and CI/CD pipeline are being built. This README will be updated as each part is completed.
+> **Status:** forecasting code, web app, tests and backtest are done. The CI/CD pipeline and deployment are in progress.
 
 ## The question it answers
 
 > *"If a team has to finish N more tasks, starting from a chosen date, when will they be done?"*
 
-Instead of giving one fixed date, the tool gives a **range with probabilities**, for example: "50% chance of finishing by 15 May, 85% chance by 20 June."
+Instead of one fixed date, the tool gives a **range with probabilities**, for example: "50% chance of finishing within 6 weeks, 85% chance within 7 weeks."
 
 ## How it works
 
 1. **Choose** a project, a start date and the number of tasks (N).
-2. The app looks **only at data before the start date** and counts how many tasks the team delivered per week.
-3. It runs thousands of **Monte Carlo simulations**, each time re-sampling the team's real weekly history, to see how long N tasks could take.
-4. It shows the **range of likely finish dates** as a chart and a short summary.
-5. If the project has **too little recent activity**, the app says so instead of producing a misleading forecast.
+2. The app looks **only at data before the start date** and counts how many tasks the team delivered in each of the previous weeks (26 by default, adjustable from 8 to 104).
+3. It runs **10,000 Monte Carlo simulations**. Each simulated future draws random weeks from the team's real weekly history until N tasks are done, and records how many weeks that took.
+4. The **50th and 85th percentiles** of those results are shown as the 50% and 85% dates, in whole weeks, plus a chart.
+5. If the recent history is too thin (fewer than 10 delivered tasks or fewer than 8 active weeks), the app **refuses to forecast** and explains why.
 
-Probabilistic forecasting from historical throughput is a well-established technique, and commercial and open-source tools already do it. This project is a small, transparent implementation built mainly to practise data handling, automated testing and a complete CI/CD pipeline.
+Probabilistic forecasting from historical throughput is a well-established technique, and commercial and open-source tools already do it. This project is a small, transparent implementation built to practise data handling, automated testing, validation and CI/CD.
+
+## Validation
+
+Because the data is historical, the forecast can be checked against what actually happened (a *backtest*).
+
+**Method.** For each project, start dates were taken every 4 weeks. At each start date the forecast used only the 26 weeks before it, and was asked about a job sized as roughly 4, 12 or 26 weeks of that team's recent output. The result was compared with how long the data shows the next N delivered tasks really took. Only start dates with at least a year of later data were scored. A test (`scripts/audit_case.py`) shows that removing all data after the start date does not change the forecast.
+
+**Results (four projects pooled; 658 scored forecasts per task size):**
+
+| Task size | 50% date was met | 85% date was met |
+|---|---|---|
+| about 4 weeks of work | 55% | 79% |
+| about 12 weeks of work | 49% | 70% |
+| about 26 weeks of work | 49% | 65% |
+
+For 26-week jobs the 85% date was met in 76% of cases for RESTEASY, 70% for ISPN, 56% for JBPM and 42% for AESH.
+
+**Findings.**
+- The 50% date was close to honest.
+- The 85% date was **met less often than promised**, and the gap grows with job size. The forecast understates how often work drags on.
+- A plausible reason (not tested here) is that the simulation treats weeks as independent, while real delivery pace drifts over time.
+- The guard worked: AESH became inactive after about 2018, and the app refused to forecast it (84 refused start dates per task size), instead of producing misleading numbers.
+
+**Caveats.**
+- Start dates 4 weeks apart share most of their data, so the 658 forecasts are far fewer than 658 independent tests. Small differences between rows are noise.
+- "Met" counts any result at or before the date, including results far too early, so the check does not measure over-pessimism. A one-week miss counts the same as a long delay.
+- Results apply to these four Red Hat projects only. Job size is tied to each team's own pace, which is not how real backlogs are chosen.
+- The data has no release plans, so the backtest tests "how long do N tasks take", not whether a specific release met a promised date.
+
+All individual cases are saved in `docs/backtest_cases.csv` and can be regenerated with `scripts/run_backtest.py`.
 
 ## Data
 
@@ -29,78 +59,88 @@ Probabilistic forecasting from historical throughput is a well-established techn
 | **Licence** | Creative Commons Attribution 4.0 (CC BY 4.0) |
 | **Type** | Real historical data (no synthetic data is used) |
 
-Authors and the recommended citation are listed on the Zenodo record above. This repository includes only a few small project files for demonstration; the full dataset is not redistributed here.
+Full citation and licence details are in data/README.md. This repository includes only four small project files; the full dataset is not redistributed.
 
-**Projects included:**
-
-| File | Purpose in the demo |
+| File | Purpose |
 |---|---|
 | `ISPN.csv` | Large project with continuous activity |
-| `JBPM.csv` | Medium project with long history |
+| `JBPM.csv` | Long-lived project with low volume in some periods |
 | `RESTEASY.csv` | Smaller project, so forecasts are noisier |
-| `AESH.csv` | Project that became inactive after about 2018, used to demonstrate the "not enough history" guard |
+| `AESH.csv` | Active until about 2018, then almost inactive; demonstrates the "not enough history" guard |
 
-**Fields used:** issue key, issue type, status, resolution, created date, resolved date. Only tasks with resolution **"Done"** count as delivered. Tasks closed as Won't Do, Obsolete, Duplicate or Cannot Reproduce are excluded, because they do not represent delivered work.
-
-Dates in the source files are in day/month/year format and are parsed explicitly.
+**Fields used:** issue key, issue type, status, resolution, created date, resolved date. Only tasks with resolution **"Done"** count as delivered; Won't Do, Obsolete, Duplicate, Cannot Reproduce and similar closures are excluded because nothing was delivered. Dates are day/month/year and parsed explicitly.
 
 ## Limitations
 
-Please read these before trusting any forecast:
-
 - The dataset has **no due dates, milestones, budgets, story points or team capacity**. Forecasts use past delivery pace only.
 - Forecasts **assume the future resembles the recent past**. Staffing changes, scope changes and release crunches are not modelled.
-- All tasks are treated as **equal in size**, so one large task counts the same as a small one.
+- All tasks are treated as **equal in size**, and the forecast does not know which tasks are open.
+- The files are a 2024 snapshot: each task shows its final state, not how the board looked on the chosen start date.
 - The included projects are Red Hat middleware and developer-tool projects, not typical web or mobile products.
-- The forecast has **not yet been validated** against what actually happened. An accuracy check on past data is planned as a later addition.
+- The 85% date has been shown to be over-confident (see Validation). This is a learning and portfolio project, **not a tool for real planning decisions**.
 
-## Planned tech stack
+## Tech stack
 
-- Python 3.11
-- pandas and NumPy for data handling and simulation
-- Streamlit for the web interface
-- pytest for automated tests
-- Docker for packaging
-- GitHub Actions for CI/CD
-
-## CI/CD (planned)
-
-The pipeline will automatically run on every push:
-
-- Automated tests
-- Code style and quality checks
-- Dependency and security scanning
-- Docker image build
-- Automated deployment
-- A simple post-deployment check
-
-This section will be updated with the real pipeline and a status badge once it is working.
+Python 3.11, pandas, NumPy, Streamlit, pytest, ruff. Docker and GitHub Actions are being added.
 
 ## Project structure
 
 ```
 delivery-forecast/
-├── data/        # Sample project CSV files (Red Hat Jira dataset)
-├── scripts/     # Data exploration helper scripts
-└── README.md
+├── app.py                      # Streamlit web app
+├── data/                       # Four sample project CSVs (Red Hat Jira dataset)
+├── docs/backtest_cases.csv     # Every backtest case
+├── scripts/
+│   ├── run_forecast.py         # Command-line forecast
+│   ├── run_backtest.py         # Runs the backtest
+│   ├── read_backtest.py        # Summarises the backtest
+│   ├── audit_case.py           # Shows one forecast cannot see the future
+│   └── rank_projects.py        # How demo projects were chosen
+├── src/delivery_forecast/
+│   ├── loader.py               # Reads CSVs, counts delivered tasks per week
+│   ├── forecast.py             # History guard and Monte Carlo simulation
+│   └── backtest.py             # Compares past forecasts with actual outcomes
+├── tests/                      # Automated tests
+├── pyproject.toml
+├── requirements.txt
+├── requirements-dev.txt
+├── pytest.ini
+└── ruff.toml
 ```
-
-More folders (source code, tests, workflows) will be added as development progresses.
-
-## Roadmap
-
-- [x] Explore and select suitable projects from the dataset
-- [ ] Data loading and cleaning, with tests
-- [ ] Forecasting module, with tests
-- [ ] Streamlit web app
-- [ ] CI/CD pipeline and deployment
-- [ ] Accuracy check on past data (optional)
 
 ## Running locally
 
-Instructions will be added once the app is working.
+```powershell
+git clone https://github.com/irumbaseer91/delivery-forecast.git
+cd delivery-forecast
+python -m venv .venv
+.venv\Scripts\Activate.ps1        # macOS/Linux: source .venv/bin/activate
+pip install -r requirements-dev.txt
+pip install -e .
+
+pytest                            # run the tests
+ruff check .                      # code style checks
+streamlit run app.py              # start the web app
+python scripts\run_forecast.py ISPN 2015-01-01 100
+python scripts\run_backtest.py    # reproduce the validation
+```
+
+## CI/CD (in progress)
+
+Planned for every push: lint and tests, dependency vulnerability scan, Docker image build with a smoke test, automated deployment, and a post-deployment check. This section will be updated with the real pipeline and a status badge once it works.
+
+## Roadmap
+
+- [x] Explore the dataset and choose demo projects
+- [x] Data loading and cleaning, with tests
+- [x] Forecasting module with history guard, with tests
+- [x] Streamlit web app
+- [x] Backtest against historical outcomes
+- [ ] CI/CD pipeline (tests, security scan, Docker)
+- [ ] Deployment and post-deployment check
+- [ ] Improve the web interface
+- [ ] Investigate the over-confidence of the 85% date (for example other history windows)
 
 ## Licence and attribution
 
-The data is licensed under CC BY 4.0 by its original authors (see the Zenodo link above).
-Code licence: to be added.
+Code: MIT (see `LICENSE`). Data: CC BY 4.0 by its original authors (see the Zenodo link above).
