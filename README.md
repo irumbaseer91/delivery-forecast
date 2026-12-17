@@ -2,6 +2,10 @@
 
 [![CI](https://github.com/irumbaseer91/delivery-forecast/actions/workflows/ci.yml/badge.svg)](https://github.com/irumbaseer91/delivery-forecast/actions/workflows/ci.yml)
 
+**Live demo:** https://delivery-forecast.onrender.com
+
+> The demo runs on a free hosting plan. After 15 minutes without visitors it goes to sleep, so the first page load can take about a minute.
+
 A small web app that forecasts **when a team will finish a given number of tasks**, based on the team's real historical delivery pace. It uses public Jira data from Red Hat open-source projects, and includes a **backtest** that checks how accurate its forecasts were on past data.
 
 > **Status:** forecasting code, web app, tests and backtest are done. The CI/CD pipeline and deployment are in progress.
@@ -141,7 +145,7 @@ The workflow has read-only repository permissions. The container runs as a non-r
 
 The container smoke test only checks that the app starts and responds. The forecast logic itself is covered by the pytest suite.
 
-Still to come: automated deployment and a post-deployment check.
+**Deployment.** The app is hosted on Render's free plan, which builds the `Dockerfile` from this repository. Render is set to deploy only after the GitHub checks pass, so a failing test, lint error or vulnerability stops the deploy. After a successful CI run, a second workflow (`.github/workflows/post-deploy.yml`) calls the live app's health endpoint and fails if it does not answer. This confirms the site is up, but not that the newest version is the one serving.
 
 ## Roadmap
 
@@ -151,7 +155,7 @@ Still to come: automated deployment and a post-deployment check.
 - [x] Streamlit web app
 - [x] Backtest against historical outcomes
 - [x] CI/CD pipeline (tests, security scan, Docker)
-- [ ] Deployment and post-deployment check
+- [x] Deployment and post-deployment check
 - [ ] Improve the web interface
 - [ ] Investigate the over-confidence of the 85% date (for example other history windows)
 
